@@ -6,6 +6,21 @@ const RISK_COLORS = ["#22c55e", "#eab308", "#f97316", "#ef4444", "#7f1d1d"];
 const RISK_NAMES = ["Low", "Moderate", "High", "Severe", "No Travel"];
 const ROUTE_COLORS = ["#2563eb", "#9333ea", "#0891b2"];
 
+// Origin/destination pins as pure CSS divIcons. Leaflet's default marker
+// loads marker-icon.png by relative path, which Vite does not bundle, so
+// it 404s in production and shows a broken-image icon on the map.
+function endpointIcon(label, color) {
+  return L.divIcon({
+    className: "endpoint-pin-wrap",
+    html: `<div class="endpoint-pin" style="background:${color}"><span>${label}</span></div>`,
+    iconSize: [30, 38],
+    iconAnchor: [15, 36],
+    popupAnchor: [0, -34],
+  });
+}
+const ORIGIN_ICON = endpointIcon("A", "#16a34a");
+const DESTINATION_ICON = endpointIcon("B", "#dc2626");
+
 function localInputValue(date) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
@@ -125,9 +140,12 @@ export default function App() {
     });
 
     const { origin, destination } = plan;
-    L.marker([origin.lat, origin.lon]).addTo(layers)
+    L.marker([origin.lat, origin.lon], { icon: ORIGIN_ICON, zIndexOffset: 1000 })
+      .addTo(layers)
       .bindPopup(`<b>Origin</b><br/>${origin.name}`);
-    L.marker([destination.lat, destination.lon]).addTo(layers)
+    L.marker([destination.lat, destination.lon],
+             { icon: DESTINATION_ICON, zIndexOffset: 1000 })
+      .addTo(layers)
       .bindPopup(`<b>Destination</b><br/>${destination.name}`);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
