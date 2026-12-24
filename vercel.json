@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"cd frontend && npm install && VITE_BASE=/ npm run build","framework":null,"functions":{"api/health.py":{"maxDuration":10},"api/plan.py":{"includeFiles":"backend/routing/**","maxDuration":60}},"outputDirectory":"frontend/dist","rewrites":[{"destination":"/index.html","source":"/((?!api/).*)"}]}
