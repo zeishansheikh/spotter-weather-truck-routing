@@ -21,6 +21,19 @@ def _band(value: float, thresholds: tuple[float, float, float, float]) -> int:
             return level
     return NO_TRAVEL
 
+
+def wind_risk(wind_mph: float, load_lb: float) -> int:
+    """Wind risk including the load-weight escalation rules."""
+    level = _band(wind_mph, (25, 35, 45, 55))
+    if wind_mph >= 55:
+        return NO_TRAVEL  # any load
+    if 45 <= wind_mph < 55 and load_lb > 30_000:
+        return NO_TRAVEL
+    if 35 <= wind_mph < 45 and load_lb > 40_000:
+        return max(level, SEVERE)
+    return level
+
+
 def rain_risk(rain_in_hr: float) -> int:
     # Spec: No Travel is >1.00 in/hr, so exactly 1.00 stays Severe.
     if rain_in_hr > 1.00:
@@ -33,3 +46,31 @@ def snow_risk(snow_in_hr: float) -> int:
     if snow_in_hr > 3.0:
         return NO_TRAVEL
     return _band(snow_in_hr, (0.5, 1.0, 2.0, 3.0 + 1e-9))
+
+
+@dataclass(frozen=True)
+class RiskResult:
+    level: int
+    wind_level: int
+    rain_level: int
+    snow_level: int
+
+    @property
+    def name(self) -> str:
+        return LEVEL_NAMES[self.level]
+
+    @property
+    def dominant_factor(self) -> str:
+        factors = [("wind", self.wind_level), ("rain", self.rain_level),
+                   ("snow", self.snow_level)]
+        return max(factors, key=lambda f: f[1])[0]
+
+
+def classify(wind_mph: float, rain_in_hr: float, snow_in_hr: float,
+             load_lb: float) -> RiskResult:
+    """Overall risk is the worst of wind (load-adjusted), rain and snow."""
+    w = wind_risk(wind_mph, load_lb)
+    r = rain_risk(rain_in_hr)
+    s = snow_risk(snow_in_hr)
+    return RiskResult(level=max(w, r, s), wind_level=w, rain_level=r,
+                      snow_level=s)
