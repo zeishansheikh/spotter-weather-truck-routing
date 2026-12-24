@@ -168,11 +168,127 @@ export default function App() {
 
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
-
   return (
     <div className="layout">
+      <aside className="panel">
+        <header>
+          <h1>Weather-Aware Truck Routing</h1>
+          <p>Pick the safest route for your load, weather and travel time.</p>
+        </header>
+
+        <form onSubmit={submit}>
+          <label>Origin
+            <input value={form.origin} onChange={set("origin")} required
+                   placeholder="City, state or address" />
+          </label>
+          <label>Destination
+            <input value={form.destination} onChange={set("destination")} required
+                   placeholder="City, state or address" />
+          </label>
+          <div className="row">
+            <label>Departure
+              <input type="datetime-local" value={form.departure}
+                     onChange={set("departure")} required />
+            </label>
+            <label>Load weight (lb)
+              <input type="number" min="0" step="500" value={form.load_lb}
+                     onChange={set("load_lb")} required />
+            </label>
+          </div>
+          <label>Weather checkpoint every
+            <select value={form.interval_miles} onChange={set("interval_miles")}>
+              <option value={10}>10 miles</option>
+              <option value={25}>25 miles</option>
+              <option value={50}>50 miles</option>
+            </select>
+          </label>
+          <button type="submit" disabled={loading}>
+            {loading ? "Checking routes & weather…" : "Plan safest route"}
+          </button>
+          {error && <p className="error">{error}</p>}
+        </form>
+
+        {plan && (
+          <section className="routes">
+            <h2>Route options</h2>
+            {plan.routes.map((route) => (
+              <button key={route.id} type="button"
+                      className={`route-card ${route.id === selected ? "active" : ""}`}
+                      onClick={() => setSelected(route.id)}>
+                <div className="route-head">
+                  <span className="swatch"
+                        style={{ background: ROUTE_COLORS[route.id % 3] }} />
+                  <strong>Route {route.id + 1}</strong>
+                  {route.recommended && <span className="badge">Recommended</span>}
+                  <span className="worst"
+                        style={{ color: RISK_COLORS[route.summary.worst_level] }}>
+                    Worst: {RISK_NAMES[route.summary.worst_level]}
+                  </span>
+                </div>
+                <div className="route-stats">
+                  <span>{route.summary.distance_miles} mi</span>
+                  <span>{route.summary.duration_hours} h drive</span>
+                  <span>Arrives {fmtTime(route.arrival)}</span>
+                </div>
+                <div className="risk-bar" title="Miles by risk level">
+                  {route.summary.miles_by_level.map((miles, level) => (
+                    miles > 0 && (
+                      <span key={level}
+                            style={{
+                              background: RISK_COLORS[level],
+                              width: `${(miles / route.summary.distance_miles) * 100}%`,
+                            }}
+                            title={`${RISK_NAMES[level]}: ${miles} mi`} />
+                    )
+                  ))}
+                </div>
+                <div className="route-stats small">
+                  <span>Severe {route.summary.severe_miles} mi</span>
+                  <span>No Travel {route.summary.no_travel_miles} mi</span>
+                  <span>High {route.summary.high_miles} mi</span>
+                  <span>Avg risk {route.summary.average_risk}</span>
+                </div>
+              </button>
+            ))}
+            <p className="hint">
+              Recommendation order: fewest Severe/No-Travel miles, then fewest
+              High miles, lowest average risk, then shortest travel time.
+              Click any checkpoint on the map for its ETA weather.
+            </p>
+          </section>
+        )}
+
+        <section className="legend">
+          <h2>Weather risk</h2>
+          {RISK_NAMES.map((name, level) => (
+            <span key={name}>
+              <i style={{ background: RISK_COLORS[level] }} /> {name}
+            </span>
+          ))}
+        </section>
+      </aside>
+
       <main className="map-wrap">
         <div id="map" />
+        {plan && (
+          <div className="slider-card">
+            <div className="slider-head">
+              <strong>Corridor weather heatmap</strong>
+              <span>+{hour}h · {sliderTime}</span>
+              <label className="toggle">
+                <input type="checkbox" checked={showHeat}
+                       onChange={(e) => setShowHeat(e.target.checked)} />
+                Show
+              </label>
+              <button type="button" onClick={() => setPlaying(!playing)}>
+                {playing ? "Pause" : "Play 0–48h"}
+              </button>
+            </div>
+            <input type="range" min="0" max="48" step="1" value={hour}
+                   onChange={(e) => setHour(Number(e.target.value))} />
+            <div className="slider-scale"><span>Departure</span><span>+48 hours</span></div>
+          </div>
+        )}
       </main>
     </div>
   );
