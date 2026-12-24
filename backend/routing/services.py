@@ -261,3 +261,92 @@ def weather_at(series: dict, when: datetime) -> tuple[float, float, float]:
     return series[nearest]
 
 
+# ------------------------------------------------------------------ pipeline
+def plan_trip(origin_text: str, destination_text: str, departure: datetime,
+              load_lb: float, interval_miles: float) -> dict:
+    origin = geocode(origin_text)
+    destination = geocode(destination_text)
+    raw_routes = fetch_three_routes(origin, destination)
+
+    sampled = [sample_checkpoints(r, interval_miles) for r in raw_routes]
+
+    # Heatmap grid: corridor points every ~25 miles across all routes,
+    # deduplicated to ~0.25 degree cells so the layer stays smooth & light.
+    grid: dict[tuple, tuple[float, float]] = {}
+    for route in raw_routes:
+        points = sample_checkpoints(route, 12.5)
+        for idx, cp in enumerate(points):
+            # Centreline point plus two flanking points so the heatmap
+            # covers the trip corridor, not just a thin line.
+            nxt = points[min(idx + 1, len(points) - 1)]
+            d_lat, d_lon = nxt["lat"] - cp["lat"], nxt["lon"] - cp["lon"]
+            norm = math.hypot(d_lat, d_lon) or 1.0
+            for offset in (0.0, 0.35, -0.35):
+                lat = cp["lat"] - d_lon / norm * offset
+                lon = cp["lon"] + d_lat / norm * offset
+                key = (round(lat * 4), round(lon * 4))
+                grid.setdefault(key, (round(lat, 4), round(lon, 4)))
+    grid_points = list(grid.values())[:160]
+
+    all_points = ([(cp["lat"], cp["lon"]) for cps in sampled for cp in cps]
+                  + grid_points)
+    weather = fetch_weather(all_points)
+
+    routes_out = []
+    summaries = []
+    cursor = 0
+    for idx, (raw, checkpoints) in enumerate(zip(raw_routes, sampled)):
+        for cp in checkpoints:
+            series = weather[cursor]
+            cursor += 1
+            eta = departure + timedelta(seconds=cp["eta_offset_s"])
+            wind, rain, snow = weather_at(series, eta)
+            risk = classify(wind, rain, snow, load_lb)
+            cp.update({
+                "eta": eta.isoformat(),
+                "wind_mph": round(wind, 1),
+                "rain_in_hr": round(rain, 3),
+                "snow_in_hr": round(snow, 3),
+                "risk_level": risk.level,
+                "risk_name": risk.name,
+                "dominant_factor": risk.dominant_factor,
+            })
+            del cp["eta_offset_s"]
+        summary = summarise(checkpoints, raw["duration"], raw["distance"])
+        summaries.append(summary)
+        routes_out.append({
+            "id": idx,
+            "geometry": [[lat, lon] for lon, lat in raw["geometry"]["coordinates"]],
+            "checkpoints": checkpoints,
+            "summary": summary,
+            "arrival": (departure + timedelta(seconds=raw["duration"])).isoformat(),
+        })
+
+    recommended = recommend(summaries)
+    for route in routes_out:
+        route["recommended"] = route["id"] == recommended
+
+    # Heatmap: risk intensity per grid point for each hour 0..48 after
+    # departure, precomputed so the slider animates client-side at 60fps.
+    grid_weather = weather[cursor:]
+    heatmap_hours = []
+    for hour_offset in range(49):
+        when = departure + timedelta(hours=hour_offset)
+        frame = []
+        for (lat, lon), series in zip(grid_points, grid_weather):
+            wind, rain, snow = weather_at(series, when)
+            level = classify(wind, rain, snow, load_lb).level
+            frame.append([lat, lon, round(0.15 + level * 0.22, 2), level])
+        heatmap_hours.append(frame)
+
+    return {
+        "origin": origin,
+        "destination": destination,
+        "departure": departure.isoformat(),
+        "load_lb": load_lb,
+        "interval_miles": interval_miles,
+        "risk_levels": LEVEL_NAMES,
+        "routes": routes_out,
+        "recommended_route_id": recommended,
+        "heatmap": {"hours": heatmap_hours},
+    }
