@@ -39,3 +39,17 @@ def summarise(checkpoints: list[dict], duration_s: float,
     }
 
 
+def recommendation_key(summary: dict) -> tuple:
+    """Sort key implementing the spec's preference order (lower is better)."""
+    return (
+        summary["severe_miles"] + 2 * summary["no_travel_miles"],
+        summary["high_miles"],
+        summary["average_risk"],
+        summary["duration_hours"],
+    )
+
+
+def recommend(summaries: list[dict]) -> int:
+    """Index of the recommended route."""
+    return min(range(len(summaries)),
+               key=lambda i: recommendation_key(summaries[i]))
