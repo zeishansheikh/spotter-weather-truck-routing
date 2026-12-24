@@ -14,8 +14,19 @@ recommends the safest of three routes based on weather along the way."
   checkpoint interval 25 miles, click **Plan safest route**.
 - Point at the map: "Three route options, each with weather checkpoints
   colour-coded from green Low to dark red No Travel."
-- Point at the route cards: distance, drive time, arrival, worst risk, and
-  the miles-by-risk bar. "Route 1 is marked Recommended."
+- Point at the route cards: distance, drive time, arrival, worst risk, the
+  miles-by-risk bar, and the peak wind/rain/snow line (with the worst High+
+  checkpoint mile and factor). "Route 1 is marked Recommended — and right
+  above the cards is a factual 'Why this route' summary built straight from
+  the numbers."
+- Scroll briefly to the **Checkpoint timeline** table under the route cards:
+  "Every checkpoint along the selected route is listed with mile, ETA, risk
+  and wind/rain/snow, with High-or-worse rows highlighted. Selecting another
+  route updates the table."
+- Point at the **Best departure window** section: "Using the exact same
+  forecast with no extra API calls, we compare departing at -6, -3, planned, +3,
+  +6 and +12 hours, flag the safest window with a Best pill, and clicking an
+  alternate time copies it right into the departure input."
 - Click a checkpoint marker: "Each checkpoint shows the ETA and the forecast
   at the time the truck actually arrives there — wind, rain, snow, and which
   factor drives the risk. That ETA-based sampling is the core idea: weather

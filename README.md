@@ -22,10 +22,30 @@ Full Stack Developer assessment.
    miles (No Travel miles weighted double, since they are worse than Severe),
    then fewest High miles, lowest average risk, then shortest travel time.
 5. The map shows all 3 routes, colour-coded checkpoint markers (click one for
-   ETA weather), route summary cards with a miles-by-risk bar, and a
+   ETA weather), route summary cards with a miles-by-risk bar and **peak
+   wind/rain/snow summary** (plus the worst High+ checkpoint mile and factor),
+   a plain-English **"Why this route"** explanation, a scrollable **checkpoint
+   timeline table** for the selected route (High+ rows highlighted), and a
    **weather heatmap over the trip corridor with a 0–48 hour slider** (plus a
    Play button). Heatmap frames are precomputed server-side, so scrubbing the
    slider only swaps the heat layer and stays smooth.
+6. A **Best departure window** section re-evaluates all 3 routes at
+   departure offsets **-6h, -3h, planned time, +3h, +6h and +12h** using the same
+   already-fetched forecast series (no extra API calls), marks the safest
+   window with a **Best** pill, and lets you click an alternate row to copy
+   that time into the departure field (without auto-submitting).
+
+### Departure window analysis
+
+`evaluate_departure_window()` in `backend/routing/recommend.py` keeps the
+per-checkpoint `eta_offset_s` values intact when scoring offset `0h`, then
+re-scores all routes across `(-6, -3, 0, 3, 6, 12)` hours using the same
+Open-Meteo hourly series fetched for the trip. Each offset selects its best
+route with the existing recommendation ordering; `best_departure_offset_hours`
+picks the safest offset and breaks ties toward the offset closest to `0`.
+Because no extra weather request is made, any hour outside the returned
+forecast window clamps to the nearest available forecast hour (matching
+`weather_at`).
 
 ## Architecture
 
@@ -34,7 +54,8 @@ frontend/   React (Vite) + Leaflet + leaflet.heat
 backend/    Django (plain JSON views, no database needed)
   routing/
     risk.py       pure risk classification (thresholds + load rules)
-    recommend.py  pure route summarisation + recommendation ordering
+    recommend.py  pure route summarisation, departure-window analysis,
+                  recommendation ordering and factual rationale text
     services.py   geocoding / routing / weather clients + planning pipeline
     views.py      POST /api/plan, GET /api/health, serves the built frontend
   tests/          unit tests for risk, load rules and recommendation order
@@ -78,7 +99,10 @@ For frontend development with hot reload: run Django as above, then
 
 Covers every risk band boundary, the three load rules (including exact
 30,000 / 40,000 lb boundaries), worst-factor classification, the
-recommendation ordering and its tie-breaks, and miles-by-risk summarisation.
+recommendation ordering and its tie-breaks, departure-window selection
+(including ties closest to 0 hours), factual recommendation explanations,
+and peak-weather / worst-checkpoint summary aggregation (including empty
+inputs).
 
 ## Deploy
 
