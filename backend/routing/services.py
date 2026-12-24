@@ -177,3 +177,87 @@ def sample_checkpoints(route: dict, interval_miles: float) -> list[dict]:
     return checkpoints
 
 
+# ------------------------------------------------------------------- weather
+_WEATHER_CACHE: dict = {}
+
+
+def fetch_weather(points: list[tuple[float, float]]) -> list[dict]:
+    """Hourly forecast for many points in batched Open-Meteo requests.
+
+    Returns one dict per point: {hour_epoch: (wind_mph, rain_in, snow_in)}.
+    Open-Meteo hourly rain/snowfall are totals for the preceding hour, i.e.
+    effectively in/hr; wind is requested directly in mph.
+    """
+    # Small in-process cache: repeated plans over the same corridor (the
+    # common demo pattern) should not re-hit the free weather API.
+    now = time.time()
+    results: list[dict | None] = [None] * len(points)
+    missing = []
+    for idx, (lat, lon) in enumerate(points):
+        cached = _WEATHER_CACHE.get((round(lat, 2), round(lon, 2)))
+        if cached and now - cached[0] < 1800:
+            results[idx] = cached[1]
+        else:
+            missing.append(idx)
+
+    chunk = 50  # keep URLs a sane length
+    for start in range(0, len(missing), chunk):
+        batch_idx = missing[start:start + chunk]
+        batch = [points[i] for i in batch_idx]
+        payload = None
+        for attempt in range(3):
+            try:
+                resp = requests.get(
+                    OPEN_METEO_URL,
+                    params={
+                        "latitude": ",".join(str(p[0]) for p in batch),
+                        "longitude": ",".join(str(p[1]) for p in batch),
+                        "hourly": "wind_speed_10m,rain,snowfall",
+                        "wind_speed_unit": "mph",
+                        "precipitation_unit": "inch",
+                        "timezone": "GMT",
+                        "forecast_days": 7,
+                    },
+                    headers={"User-Agent": USER_AGENT}, timeout=30)
+                if resp.status_code == 429 and attempt < 2:
+                    time.sleep(2 * (attempt + 1))  # free-tier rate limit
+                    continue
+                resp.raise_for_status()
+                payload = resp.json()
+                break
+            except requests.RequestException as exc:
+                if attempt == 2:
+                    raise PlanError(
+                        f"Weather service unavailable: {exc}") from exc
+                time.sleep(1 + attempt)
+        locations = payload if isinstance(payload, list) else [payload]
+        for idx, loc in zip(batch_idx, locations):
+            hourly = loc["hourly"]
+            series = {}
+            for t, wind, rain, snow in zip(
+                    hourly["time"], hourly["wind_speed_10m"],
+                    hourly["rain"], hourly["snowfall"]):
+                epoch = int(datetime.fromisoformat(t)
+                            .replace(tzinfo=timezone.utc).timestamp())
+                series[epoch] = (wind or 0.0, rain or 0.0, snow or 0.0)
+            results[idx] = series
+            lat, lon = points[idx]
+            _WEATHER_CACHE[(round(lat, 2), round(lon, 2))] = (now, series)
+    return results  # type: ignore[return-value]
+
+
+
+
+
+def weather_at(series: dict, when: datetime) -> tuple[float, float, float]:
+    """Nearest forecast hour to `when` (clamped to the available range)."""
+    epoch = int(when.timestamp())
+    hour = epoch - (epoch % 3600)
+    if epoch % 3600 >= 1800:
+        hour += 3600
+    if hour in series:
+        return series[hour]
+    nearest = min(series, key=lambda h: abs(h - hour))
+    return series[nearest]
+
+
