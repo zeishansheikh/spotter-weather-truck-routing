@@ -16,7 +16,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from .recommend import recommend, summarise
+from .recommend import (evaluate_departure_window, explain_recommendation,
+                        recommend, score_route_checkpoints, summarise)
 from .risk import LEVEL_NAMES, classify
 
 USER_AGENT = "spotter-weather-truck-routing/1.0 (assessment demo)"
@@ -292,32 +293,28 @@ def plan_trip(origin_text: str, destination_text: str, departure: datetime,
                   + grid_points)
     weather = fetch_weather(all_points)
 
+    # Slice fetched weather back into per-route checkpoint series and heatmap
+    # grid series without mutating `sampled` (eta_offset_s stays intact for
+    # departure-window evaluation).
+    route_weather: list[list[dict]] = []
+    cursor = 0
+    for checkpoints in sampled:
+        route_weather.append(weather[cursor:cursor + len(checkpoints)])
+        cursor += len(checkpoints)
+    grid_weather = weather[cursor:]
+
     routes_out = []
     summaries = []
-    cursor = 0
-    for idx, (raw, checkpoints) in enumerate(zip(raw_routes, sampled)):
-        for cp in checkpoints:
-            series = weather[cursor]
-            cursor += 1
-            eta = departure + timedelta(seconds=cp["eta_offset_s"])
-            wind, rain, snow = weather_at(series, eta)
-            risk = classify(wind, rain, snow, load_lb)
-            cp.update({
-                "eta": eta.isoformat(),
-                "wind_mph": round(wind, 1),
-                "rain_in_hr": round(rain, 3),
-                "snow_in_hr": round(snow, 3),
-                "risk_level": risk.level,
-                "risk_name": risk.name,
-                "dominant_factor": risk.dominant_factor,
-            })
-            del cp["eta_offset_s"]
-        summary = summarise(checkpoints, raw["duration"], raw["distance"])
+    for idx, (raw, checkpoints, series_list) in enumerate(
+            zip(raw_routes, sampled, route_weather)):
+        scored = score_route_checkpoints(
+            checkpoints, series_list, departure, load_lb, weather_at)
+        summary = summarise(scored, raw["duration"], raw["distance"])
         summaries.append(summary)
         routes_out.append({
             "id": idx,
             "geometry": [[lat, lon] for lon, lat in raw["geometry"]["coordinates"]],
-            "checkpoints": checkpoints,
+            "checkpoints": scored,
             "summary": summary,
             "arrival": (departure + timedelta(seconds=raw["duration"])).isoformat(),
         })
@@ -326,9 +323,14 @@ def plan_trip(origin_text: str, destination_text: str, departure: datetime,
     for route in routes_out:
         route["recommended"] = route["id"] == recommended
 
+    recommendation_reason = explain_recommendation(summaries, recommended)
+
+    route_meta = [(r["duration"], r["distance"]) for r in raw_routes]
+    departure_options, best_departure_offset_hours = evaluate_departure_window(
+        sampled, route_weather, route_meta, departure, load_lb, weather_at)
+
     # Heatmap: risk intensity per grid point for each hour 0..48 after
     # departure, precomputed so the slider animates client-side at 60fps.
-    grid_weather = weather[cursor:]
     heatmap_hours = []
     for hour_offset in range(49):
         when = departure + timedelta(hours=hour_offset)
@@ -348,5 +350,8 @@ def plan_trip(origin_text: str, destination_text: str, departure: datetime,
         "risk_levels": LEVEL_NAMES,
         "routes": routes_out,
         "recommended_route_id": recommended,
+        "recommendation_reason": recommendation_reason,
+        "departure_options": departure_options,
+        "best_departure_offset_hours": best_departure_offset_hours,
         "heatmap": {"hours": heatmap_hours},
     }
