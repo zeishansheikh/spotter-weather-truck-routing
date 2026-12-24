@@ -62,20 +62,17 @@ export default function App() {
       touchZoom: true,
       inertia: true,
     }).setView([39.5, -98.35], 5);
-    L.tileLayer(
-      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
-      {
-        attribution:
-          "&copy; OpenStreetMap contributors &copy; CARTO",
-        subdomains: "abcd",
-        maxZoom: 19,
-        // Keep a wide tile buffer and only fetch tiles once the zoom
-        // settles, so tiles do not flicker mid-animation.
-        keepBuffer: 4,
-        updateWhenZooming: false,
-        updateWhenIdle: true,
-      }
-    ).addTo(map);
+    // Standard OpenStreetMap tiles: free, no API key required.
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+      // Keep a wide tile buffer and only fetch tiles once the zoom
+      // settles, so tiles do not flicker mid-animation.
+      keepBuffer: 4,
+      updateWhenZooming: false,
+      updateWhenIdle: true,
+    }).addTo(map);
     mapRef.current = map;
     layersRef.current = L.layerGroup().addTo(map);
     // The flex layout can settle after mount (and on rotation/resize);
