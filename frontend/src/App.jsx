@@ -41,28 +41,60 @@ export default function App() {
 
   // ------------------------------------------------------------ map setup
   useEffect(() => {
-    const map = L.map("map", { zoomControl: true }).setView([39.5, -98.35], 5);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
+    const map = L.map("map", {
+      zoomControl: true,
+      // Google-Maps-like smooth, fractional zoom instead of Leaflet's
+      // default whole-level steps (zoomSnap: 1), which feel glitchy.
+      zoomSnap: 0,
+      zoomDelta: 0.5,
+      wheelPxPerZoomLevel: 90,
+      zoomAnimation: true,
+      fadeAnimation: true,
+      markerZoomAnimation: true,
+      // Canvas renderer keeps routes/checkpoints fluid while zooming.
+      preferCanvas: true,
+      minZoom: 3,
       maxZoom: 18,
-    }).addTo(map);
+      worldCopyJump: true,
+      maxBoundsViscosity: 0.6,
+      scrollWheelZoom: true,
+      doubleClickZoom: true,
+      touchZoom: true,
+      inertia: true,
+    }).setView([39.5, -98.35], 5);
+    L.tileLayer(
+      "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+      {
+        attribution:
+          "&copy; OpenStreetMap contributors &copy; CARTO",
+        subdomains: "abcd",
+        maxZoom: 19,
+        // Keep a wide tile buffer and only fetch tiles once the zoom
+        // settles, so tiles do not flicker mid-animation.
+        keepBuffer: 4,
+        updateWhenZooming: false,
+        updateWhenIdle: true,
+      }
+    ).addTo(map);
     mapRef.current = map;
     layersRef.current = L.layerGroup().addTo(map);
-    return () => map.remove();
+    // The flex layout can settle after mount (and on rotation/resize);
+    // keep Leaflet's size in sync so panning/zooming stays aligned.
+    const container = map.getContainer();
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      map.remove();
+    };
   }, []);
 
   // ------------------------------------------------------- draw plan data
   useEffect(() => {
     if (!plan || !mapRef.current) return;
-    const map = mapRef.current;
     const layers = layersRef.current;
     layers.clearLayers();
-    if (heatRef.current) {
-      map.removeLayer(heatRef.current);
-      heatRef.current = null;
-    }
 
-    const bounds = [];
     plan.routes.forEach((route) => {
       const isSelected = route.id === selected;
       const line = L.polyline(route.geometry, {
@@ -75,8 +107,6 @@ export default function App() {
         `Route ${route.id + 1}${route.recommended ? " (recommended)" : ""} — ` +
         `${route.summary.distance_miles} mi, ${route.summary.duration_hours} h`
       );
-      bounds.push(...route.geometry);
-
       route.checkpoints.forEach((cp) => {
         L.circleMarker([cp.lat, cp.lon], {
           radius: isSelected ? 7 : 4,
@@ -103,29 +133,49 @@ export default function App() {
     L.marker([destination.lat, destination.lon]).addTo(layers)
       .bindPopup(`<b>Destination</b><br/>${destination.name}`);
 
-    if (showHeat && plan.heatmap.hours[hour]) {
-      heatRef.current = L.heatLayer(
-        plan.heatmap.hours[hour].map(([lat, lon, intensity]) => [lat, lon, intensity]),
-        {
-          radius: 42, blur: 28, maxZoom: 10, minOpacity: 0.35,
-          gradient: { 0.2: "#22c55e", 0.45: "#eab308", 0.65: "#f97316",
-                      0.85: "#ef4444", 1.0: "#7f1d1d" },
-        }
-      ).addTo(map);
-    }
-    if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan, selected, showHeat]);
+  }, [plan, selected]);
 
-  // Heat slider: update only the heat layer so scrubbing stays smooth.
+  // Fit the view only when a NEW plan arrives, so all three routes are
+  // clearly visible. Selecting a route card or toggling the heatmap must
+  // not yank the zoom around.
   useEffect(() => {
-    if (!plan || !mapRef.current || !showHeat) return;
+    if (!plan || !mapRef.current) return;
+    const bounds = plan.routes.flatMap((route) => route.geometry);
+    if (bounds.length) {
+      mapRef.current.fitBounds(bounds, {
+        padding: [40, 40],
+        animate: true,
+        duration: 0.6,
+      });
+    }
+  }, [plan]);
+
+  // Heat layer: created/removed on toggle, data swapped on slider scrub.
+  // A smaller radius/blur keeps its canvas redraw cheap during zoom.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!plan || !showHeat) {
+      if (heatRef.current) {
+        map.removeLayer(heatRef.current);
+        heatRef.current = null;
+      }
+      return;
+    }
     const frame = plan.heatmap.hours[hour];
     if (!frame) return;
+    const points = frame.map(([lat, lon, i]) => [lat, lon, i]);
     if (heatRef.current) {
-      heatRef.current.setLatLngs(frame.map(([lat, lon, i]) => [lat, lon, i]));
+      heatRef.current.setLatLngs(points);
+    } else {
+      heatRef.current = L.heatLayer(points, {
+        radius: 30, blur: 20, maxZoom: 12, minOpacity: 0.35,
+        gradient: { 0.2: "#22c55e", 0.45: "#eab308", 0.65: "#f97316",
+                    0.85: "#ef4444", 1.0: "#7f1d1d" },
+      }).addTo(map);
     }
-  }, [hour, plan, showHeat]);
+  }, [plan, showHeat, hour]);
 
   useEffect(() => {
     if (!playing) return undefined;
