@@ -41,7 +41,11 @@ backend/    Django (plain JSON views, no database needed)
 ```
 
 Django serves the built React app, so the whole demo is **one deployable
-service** (see `Dockerfile` / `render.yaml`).
+service** (see `Dockerfile`). The hosted demo runs on **Vercel**: the React
+build is served statically and `api/plan.py` / `api/health.py` are thin
+Python serverless wrappers that import the exact same `backend/routing/`
+logic (services, risk, recommend, shared request validation), so behaviour
+is identical on both hosts.
 
 ### APIs (all free, no keys required)
 
@@ -78,8 +82,13 @@ recommendation ordering and its tie-breaks, and miles-by-risk summarisation.
 
 ## Deploy
 
-- **Render**: `render.yaml` is included — create a Blueprint from this repo.
-- **Docker**: `docker build -t spotter-routing . && docker run -p 8000:8000 spotter-routing`
+- **Vercel (hosted demo)**: import this repo at vercel.com (Add New →
+  Project → Import). No settings to change — `vercel.json` builds the
+  frontend (`VITE_BASE=/`), serves `frontend/dist`, and deploys
+  `api/plan.py` + `api/health.py` as Python functions. No environment
+  variables or API keys are needed.
+- **Docker (single service, Django serves everything)**:
+  `docker build -t spotter-routing . && docker run -p 8000:8000 spotter-routing`
 
 Environment variables (optional): `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`,
 `ALLOWED_HOSTS`, and API base URL overrides `NOMINATIM_URL`, `OSRM_URL`,
