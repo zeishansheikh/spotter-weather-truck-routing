@@ -51,6 +51,72 @@ export default function App() {
     return () => map.remove();
   }, []);
 
+  // ------------------------------------------------------- draw plan data
+  useEffect(() => {
+    if (!plan || !mapRef.current) return;
+    const map = mapRef.current;
+    const layers = layersRef.current;
+    layers.clearLayers();
+    if (heatRef.current) {
+      map.removeLayer(heatRef.current);
+      heatRef.current = null;
+    }
+
+    const bounds = [];
+    plan.routes.forEach((route) => {
+      const isSelected = route.id === selected;
+      const line = L.polyline(route.geometry, {
+        color: ROUTE_COLORS[route.id % ROUTE_COLORS.length],
+        weight: isSelected ? 6 : 3,
+        opacity: isSelected ? 0.95 : 0.45,
+      }).addTo(layers);
+      line.on("click", () => setSelected(route.id));
+      line.bindTooltip(
+        `Route ${route.id + 1}${route.recommended ? " (recommended)" : ""} — ` +
+        `${route.summary.distance_miles} mi, ${route.summary.duration_hours} h`
+      );
+      bounds.push(...route.geometry);
+
+      route.checkpoints.forEach((cp) => {
+        L.circleMarker([cp.lat, cp.lon], {
+          radius: isSelected ? 7 : 4,
+          color: "#111827",
+          weight: 1,
+          fillColor: RISK_COLORS[cp.risk_level],
+          fillOpacity: isSelected ? 0.95 : 0.55,
+        })
+          .addTo(layers)
+          .bindPopup(
+            `<b>Route ${route.id + 1} · mile ${cp.distance_miles}</b><br/>` +
+            `ETA: ${fmtTime(cp.eta)}<br/>` +
+            `Risk: <b style="color:${RISK_COLORS[cp.risk_level]}">${cp.risk_name}</b>` +
+            ` (main factor: ${cp.dominant_factor})<br/>` +
+            `Wind: ${cp.wind_mph} mph · Rain: ${cp.rain_in_hr} in/hr · ` +
+            `Snow: ${cp.snow_in_hr} in/hr`
+          );
+      });
+    });
+
+    const { origin, destination } = plan;
+    L.marker([origin.lat, origin.lon]).addTo(layers)
+      .bindPopup(`<b>Origin</b><br/>${origin.name}`);
+    L.marker([destination.lat, destination.lon]).addTo(layers)
+      .bindPopup(`<b>Destination</b><br/>${destination.name}`);
+
+    if (showHeat && plan.heatmap.hours[hour]) {
+      heatRef.current = L.heatLayer(
+        plan.heatmap.hours[hour].map(([lat, lon, intensity]) => [lat, lon, intensity]),
+        {
+          radius: 42, blur: 28, maxZoom: 10, minOpacity: 0.35,
+          gradient: { 0.2: "#22c55e", 0.45: "#eab308", 0.65: "#f97316",
+                      0.85: "#ef4444", 1.0: "#7f1d1d" },
+        }
+      ).addTo(map);
+    }
+    if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, selected, showHeat]);
+
   return (
     <div className="layout">
       <main className="map-wrap">
