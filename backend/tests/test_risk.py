@@ -61,3 +61,42 @@ def test_classify_takes_worst_factor():
     assert result.level == NO_TRAVEL and result.dominant_factor == "wind"
 
 
+# ---------------------------------------------------------- recommendation
+def _summary(severe=0, no_travel=0, high=0, avg=0.0, hours=5.0):
+    return {"severe_miles": severe, "no_travel_miles": no_travel,
+            "high_miles": high, "average_risk": avg, "duration_hours": hours}
+
+
+def test_recommend_prefers_fewest_severe_miles():
+    routes = [_summary(severe=50, hours=4), _summary(severe=10, hours=9)]
+    assert recommend(routes) == 1
+
+
+def test_recommend_no_travel_counts_worst():
+    routes = [_summary(no_travel=30), _summary(severe=50)]
+    assert recommend(routes) == 1  # 30 No-Travel miles outweigh 50 Severe
+
+
+def test_recommend_tiebreaks_in_spec_order():
+    # Equal severe -> fewest High miles wins, even if slower.
+    assert recommend([_summary(high=80, hours=4),
+                      _summary(high=20, hours=8)]) == 1
+    # Equal severe+high -> lowest average risk wins.
+    assert recommend([_summary(avg=1.5, hours=4),
+                      _summary(avg=0.8, hours=8)]) == 1
+    # Everything equal -> shortest travel time wins.
+    assert recommend([_summary(hours=8), _summary(hours=5)]) == 1
+
+
+def test_summarise_miles_by_level():
+    checkpoints = [
+        {"risk_level": LOW, "segment_miles": 25},
+        {"risk_level": HIGH, "segment_miles": 25},
+        {"risk_level": SEVERE, "segment_miles": 25},
+        {"risk_level": NO_TRAVEL, "segment_miles": 25},
+    ]
+    summary = summarise(checkpoints, duration_s=4 * 3600, distance_m=100 * 1609.344)
+    assert summary["miles_by_level"] == [25, 0, 25, 25, 25]
+    assert summary["average_risk"] == (0 + 2 + 3 + 4) / 4
+    assert summary["worst_level"] == NO_TRAVEL
+    assert summary["duration_hours"] == 4.0
