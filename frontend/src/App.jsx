@@ -236,6 +236,12 @@ export default function App() {
       setPlan(data);
       setSelected(data.recommended_route_id);
       setHour(0);
+      // On phones the map sits below the form; bring the routes into
+      // view so the result is obvious without hunting for it.
+      if (window.matchMedia("(max-width: 820px)").matches) {
+        document.querySelector(".map-wrap")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     } catch (err) {
       setError(err.message);
     } finally {
