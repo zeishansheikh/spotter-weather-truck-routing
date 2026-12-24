@@ -117,6 +117,58 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, selected, showHeat]);
 
+  // Heat slider: update only the heat layer so scrubbing stays smooth.
+  useEffect(() => {
+    if (!plan || !mapRef.current || !showHeat) return;
+    const frame = plan.heatmap.hours[hour];
+    if (!frame) return;
+    if (heatRef.current) {
+      heatRef.current.setLatLngs(frame.map(([lat, lon, i]) => [lat, lon, i]));
+    }
+  }, [hour, plan, showHeat]);
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    const timer = setInterval(() => setHour((h) => (h + 1) % 49), 350);
+    return () => clearInterval(timer);
+  }, [playing]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...form,
+          departure: new Date(form.departure).toISOString(),
+          load_lb: Number(form.load_lb),
+          interval_miles: Number(form.interval_miles),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Planning failed.");
+      setPlan(data);
+      setSelected(data.recommended_route_id);
+      setHour(0);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const sliderTime = useMemo(() => {
+    if (!plan) return "";
+    const when = new Date(new Date(plan.departure).getTime() + hour * 3600_000);
+    return fmtTime(when.toISOString());
+  }, [plan, hour]);
+
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
+
+
   return (
     <div className="layout">
       <main className="map-wrap">
