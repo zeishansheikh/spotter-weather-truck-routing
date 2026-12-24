@@ -34,6 +34,24 @@ function fmtTime(iso) {
   });
 }
 
+function fmtShortTime(iso) {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short", hour: "numeric", minute: "2-digit",
+  });
+}
+
+function fmtOffset(hours) {
+  if (hours === 0) return "Planned";
+  return hours > 0 ? `+${hours}h` : `${hours}h`;
+}
+
+function departureScore(opt) {
+  return (
+    opt.average_risk +
+    (opt.severe_miles + 2 * opt.no_travel_miles) / 100
+  );
+}
+
 export default function App() {
   const [form, setForm] = useState({
     origin: "Chicago, IL",
@@ -231,6 +249,16 @@ export default function App() {
     return fmtTime(when.toISOString());
   }, [plan, hour]);
 
+  const selectedRoute = useMemo(() => {
+    if (!plan) return null;
+    return plan.routes.find((r) => r.id === selected) || plan.routes[0] || null;
+  }, [plan, selected]);
+
+  const maxDepartureScore = useMemo(() => {
+    if (!plan?.departure_options?.length) return 1;
+    return Math.max(0.5, ...plan.departure_options.map(departureScore));
+  }, [plan]);
+
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
   return (
@@ -287,69 +315,218 @@ export default function App() {
         </form>
 
         {plan && (
-          <section className="routes">
-            <h2>Route options</h2>
-            {plan.routes.map((route) => (
-              <button key={route.id} type="button"
-                      className={`route-card ${route.id === selected ? "active" : ""}`}
-                      onClick={() => setSelected(route.id)}>
-                <div className="route-head">
-                  <span className="swatch"
-                        style={{ background: ROUTE_COLORS[route.id % 3] }} />
-                  <strong>Route {route.id + 1}</strong>
-                  {route.recommended && <span className="badge">Recommended</span>}
+          <>
+            <section className="routes">
+              <h2>Route options</h2>
+              {plan.recommendation_reason && (
+                <div className="reason-box" role="note"
+                     aria-label="Recommendation rationale">
+                  <strong>Why this route:</strong> {plan.recommendation_reason}
                 </div>
-                <div className="stat-grid">
-                  <div>
-                    <span className="stat-label">Distance</span>
-                    <span className="stat-value">
-                      {route.summary.distance_miles} <small>mi</small>
+              )}
+              {plan.routes.map((route) => (
+                <button key={route.id} type="button"
+                        aria-pressed={route.id === selected}
+                        className={`route-card ${route.id === selected ? "active" : ""}`}
+                        onClick={() => setSelected(route.id)}>
+                  <div className="route-head">
+                    <span className="swatch"
+                          style={{ background: ROUTE_COLORS[route.id % 3] }} />
+                    <strong>Route {route.id + 1}</strong>
+                    {route.recommended && <span className="badge">Recommended</span>}
+                  </div>
+                  <div className="stat-grid">
+                    <div>
+                      <span className="stat-label">Distance</span>
+                      <span className="stat-value">
+                        {route.summary.distance_miles} <small>mi</small>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="stat-label">Drive time</span>
+                      <span className="stat-value">
+                        {route.summary.duration_hours} <small>h</small>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="stat-label">Arrival</span>
+                      <span className="stat-value">{fmtTime(route.arrival)}</span>
+                    </div>
+                    <div>
+                      <span className="stat-label">Worst risk</span>
+                      <span className="stat-value"
+                            style={{ color: RISK_COLORS[route.summary.worst_level] }}>
+                        {RISK_NAMES[route.summary.worst_level]}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="risk-bar" title="Miles by risk level">
+                    {route.summary.miles_by_level.map((miles, level) => (
+                      miles > 0 && (
+                        <span key={level}
+                              style={{
+                                background: RISK_COLORS[level],
+                                width: `${(miles / route.summary.distance_miles) * 100}%`,
+                              }}
+                              title={`${RISK_NAMES[level]}: ${miles} mi`} />
+                      )
+                    ))}
+                  </div>
+                  <div className="route-meta">
+                    <span>Severe <b>{route.summary.severe_miles} mi</b></span>
+                    <span>No Travel <b>{route.summary.no_travel_miles} mi</b></span>
+                    <span>High <b>{route.summary.high_miles} mi</b></span>
+                    <span>Avg risk <b>{route.summary.average_risk}</b></span>
+                  </div>
+                  <div className="route-peak">
+                    <span>
+                      Peak wind {route.summary.peak_wind_mph} mph · rain{" "}
+                      {route.summary.peak_rain_in_hr} · snow{" "}
+                      {route.summary.peak_snow_in_hr}
                     </span>
+                    {route.summary.worst_level >= 2 && route.summary.worst_checkpoint && (
+                      <span className="route-worst"
+                            style={{ color: RISK_COLORS[route.summary.worst_level] }}>
+                        {" "}· Worst: mile {route.summary.worst_checkpoint.distance_miles}
+                        {route.summary.worst_checkpoint.dominant_factor
+                          ? ` (${route.summary.worst_checkpoint.dominant_factor})`
+                          : ""}
+                      </span>
+                    )}
                   </div>
-                  <div>
-                    <span className="stat-label">Drive time</span>
-                    <span className="stat-value">
-                      {route.summary.duration_hours} <small>h</small>
-                    </span>
-                  </div>
-                  <div>
-                    <span className="stat-label">Arrival</span>
-                    <span className="stat-value">{fmtTime(route.arrival)}</span>
-                  </div>
-                  <div>
-                    <span className="stat-label">Worst risk</span>
-                    <span className="stat-value"
-                          style={{ color: RISK_COLORS[route.summary.worst_level] }}>
-                      {RISK_NAMES[route.summary.worst_level]}
-                    </span>
-                  </div>
+                </button>
+              ))}
+              <p className="hint">
+                Recommendation order: fewest Severe/No-Travel miles, then fewest
+                High miles, lowest average risk, then shortest travel time.
+                Click any checkpoint on the map for its ETA weather.
+              </p>
+            </section>
+
+            {Array.isArray(plan.departure_options) && plan.departure_options.length > 0 && (
+              <section className="departure-window" aria-label="Best departure window">
+                <h2>Best departure window</h2>
+                <p className="section-note">
+                  Reuses the fetched forecast (no extra API call). Select an
+                  alternate time to copy it into the departure input.
+                </p>
+                <div className="dep-list">
+                  {plan.departure_options.map((opt) => {
+                    const isBest = opt.offset_hours === plan.best_departure_offset_hours;
+                    const isCurrent = opt.offset_hours === 0;
+                    const optInput = localInputValue(new Date(opt.departure));
+                    const isSelectedInput = !isCurrent && form.departure === optInput;
+                    const score = departureScore(opt);
+                    const widthPct = score === 0
+                      ? 8
+                      : Math.max(8, Math.min(100, (score / maxDepartureScore) * 100));
+                    const title =
+                      `Best route: Route ${opt.best_route_id + 1} · ` +
+                      `Avg risk ${opt.average_risk} · ` +
+                      `Severe ${opt.severe_miles} mi · ` +
+                      `No Travel ${opt.no_travel_miles} mi · ` +
+                      `High ${opt.high_miles} mi`;
+
+                    const rowContent = (
+                      <>
+                        <span className="dep-time">
+                          <strong>{fmtOffset(opt.offset_hours)}</strong>
+                          <span>{fmtShortTime(opt.departure)}</span>
+                        </span>
+                        <span className="dep-bar-track" aria-hidden="true">
+                          <span className="dep-bar-fill"
+                                style={{
+                                  width: `${widthPct}%`,
+                                  background: RISK_COLORS[opt.worst_level],
+                                }} />
+                        </span>
+                        <span className="dep-risk"
+                              style={{ color: RISK_COLORS[opt.worst_level] }}>
+                          {RISK_NAMES[opt.worst_level]}
+                        </span>
+                        {isBest && <span className="dep-best">Best</span>}
+                      </>
+                    );
+
+                    if (isCurrent) {
+                      return (
+                        <div key={opt.offset_hours}
+                             className={`dep-row dep-current ${isBest ? "is-best" : ""}`}
+                             title={title}
+                             aria-label={`Current departure ${fmtShortTime(opt.departure)}, worst risk ${RISK_NAMES[opt.worst_level]}${isBest ? ", best window" : ""}`}>
+                          {rowContent}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <button key={opt.offset_hours}
+                              type="button"
+                              className={`dep-row dep-btn ${isBest ? "is-best" : ""} ${isSelectedInput ? "is-picked" : ""}`}
+                              title={title}
+                              aria-pressed={isSelectedInput}
+                              aria-label={`Set departure to ${fmtOffset(opt.offset_hours)} (${fmtShortTime(opt.departure)}), worst risk ${RISK_NAMES[opt.worst_level]}${isBest ? ", best window" : ""}`}
+                              onClick={() => setForm((prev) => ({
+                                ...prev,
+                                departure: optInput,
+                              }))}>
+                        {rowContent}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="risk-bar" title="Miles by risk level">
-                  {route.summary.miles_by_level.map((miles, level) => (
-                    miles > 0 && (
-                      <span key={level}
-                            style={{
-                              background: RISK_COLORS[level],
-                              width: `${(miles / route.summary.distance_miles) * 100}%`,
-                            }}
-                            title={`${RISK_NAMES[level]}: ${miles} mi`} />
-                    )
-                  ))}
+              </section>
+            )}
+
+            {selectedRoute && selectedRoute.checkpoints.length > 0 && (
+              <section className="timeline-section">
+                <h2>Checkpoint timeline · Route {selectedRoute.id + 1}</h2>
+                <div className="timeline-wrap" role="region"
+                     aria-label={`Checkpoint timeline for Route ${selectedRoute.id + 1}`}
+                     tabIndex={0}>
+                  <table className="timeline-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Mile</th>
+                        <th scope="col">ETA</th>
+                        <th scope="col">Risk</th>
+                        <th scope="col">Wind<br /><span>mph</span></th>
+                        <th scope="col">Rain<br /><span>in/hr</span></th>
+                        <th scope="col">Snow<br /><span>in/hr</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedRoute.checkpoints.map((cp) => {
+                        const rowClass = cp.risk_level >= 3
+                          ? "timeline-severe"
+                          : cp.risk_level === 2
+                            ? "timeline-high"
+                            : "";
+                        return (
+                          <tr key={`${selectedRoute.id}-${cp.distance_miles}-${cp.eta}`}
+                              className={rowClass}>
+                            <td>{cp.distance_miles}</td>
+                            <td>{fmtShortTime(cp.eta)}</td>
+                            <td className="risk-cell">
+                              <span className="risk-cell-inner">
+                                <i className="risk-dot"
+                                   aria-hidden="true"
+                                   style={{ background: RISK_COLORS[cp.risk_level] }} />
+                                <span>{cp.risk_name}</span>
+                              </span>
+                            </td>
+                            <td>{cp.wind_mph}</td>
+                            <td>{cp.rain_in_hr}</td>
+                            <td>{cp.snow_in_hr}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-                <div className="route-meta">
-                  <span>Severe <b>{route.summary.severe_miles} mi</b></span>
-                  <span>No Travel <b>{route.summary.no_travel_miles} mi</b></span>
-                  <span>High <b>{route.summary.high_miles} mi</b></span>
-                  <span>Avg risk <b>{route.summary.average_risk}</b></span>
-                </div>
-              </button>
-            ))}
-            <p className="hint">
-              Recommendation order: fewest Severe/No-Travel miles, then fewest
-              High miles, lowest average risk, then shortest travel time.
-              Click any checkpoint on the map for its ETA weather.
-            </p>
-          </section>
+              </section>
+            )}
+          </>
         )}
 
         <section className="legend">

@@ -146,7 +146,151 @@ button[type="submit"]:disabled { opacity: 0.65; cursor: wait; }
 }
 .route-meta b { font-weight: 600; color: var(--text-2); }
 
+.route-peak {
+  margin-top: 8px; padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 11.5px; line-height: 1.45; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.route-worst { font-weight: 600; }
+
+.reason-box {
+  background: var(--accent-soft);
+  border: 1px solid #bfdbfe;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+.reason-box strong { color: var(--accent-dark); font-weight: 650; }
+
 .hint { font-size: 12px; color: var(--text-3); line-height: 1.55; margin: 4px 0 0; }
+
+.section-note {
+  margin: -4px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+}
+
+/* ------------------------------------------------------- departure window */
+.dep-list { display: flex; flex-direction: column; gap: 6px; }
+.dep-row {
+  display: grid;
+  grid-template-columns: 94px minmax(36px, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.dep-current { background: var(--surface-2); }
+.dep-btn {
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.dep-btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.dep-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+}
+.dep-row.is-best { border-color: #bbf7d0; background: #f0fdf4; }
+.dep-row.is-picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.dep-time { display: flex; flex-direction: column; line-height: 1.25; }
+.dep-time strong { font-size: 12px; font-weight: 650; color: var(--text); }
+.dep-time span { font-size: 11px; color: var(--text-3); }
+.dep-bar-track {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.dep-bar-fill { display: block; height: 100%; border-radius: 999px; }
+.dep-risk { font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+.dep-best {
+  background: #dcfce7;
+  color: #166534;
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* ----------------------------------------------------- checkpoint timeline */
+.timeline-wrap {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.timeline-wrap:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+}
+.timeline-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.timeline-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: left;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.timeline-table thead th span {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.timeline-table tbody td {
+  padding: 6px;
+  border-bottom: 1px solid #f1f5f9;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.timeline-table tbody tr:last-child td { border-bottom: 0; }
+.timeline-table tbody tr.timeline-high { background: #fff7ed; color: var(--text); }
+.timeline-table tbody tr.timeline-high td { color: var(--text); font-weight: 550; }
+.timeline-table tbody tr.timeline-severe { background: #fef2f2; color: var(--text); }
+.timeline-table tbody tr.timeline-severe td { color: var(--text); font-weight: 600; }
+.risk-cell-inner { display: inline-flex; align-items: center; gap: 5px; }
+.risk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
 
 /* ----------------------------------------------------------------- legend */
 .legend { padding-bottom: 4px; }
