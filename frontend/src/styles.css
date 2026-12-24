@@ -14,3 +14,10 @@ form input, form select { width: 100%; margin-top: 5px; padding: 10px 12px;
   border-radius: 8px; border: 1px solid #334155; background: #16233d;
   color: #f1f5f9; font-size: 14px; }
 form input:focus, form select:focus { outline: 2px solid #2563eb; border-color: transparent; }
+.row { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
+button[type="submit"] { width: 100%; padding: 12px; border: 0; border-radius: 8px;
+  background: #2563eb; color: white; font-size: 15px; font-weight: 700; cursor: pointer; }
+button[type="submit"]:hover:not(:disabled) { background: #1d4ed8; }
+button[type="submit"]:disabled { opacity: 0.6; cursor: wait; }
+.error { background: #450a0a; color: #fecaca; padding: 10px 12px; border-radius: 8px;
+         font-size: 13px; }
