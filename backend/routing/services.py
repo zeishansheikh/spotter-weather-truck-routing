@@ -113,3 +113,67 @@ def fetch_three_routes(origin: dict, destination: dict) -> list[dict]:
     return routes[:3]
 
 
+# ------------------------------------------------------------------ sampling
+def _haversine_m(a, b) -> float:
+    lat1, lon1, lat2, lon2 = map(math.radians, (a[1], a[0], b[1], b[0]))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * 6_371_000 * math.asin(math.sqrt(h))
+
+
+def sample_checkpoints(route: dict, interval_miles: float) -> list[dict]:
+    """Points every `interval_miles` along the route, with ETA offsets.
+
+    Uses OSRM per-segment duration annotations so ETAs reflect real road
+    speeds rather than assuming constant speed.
+    """
+    coords = route["geometry"]["coordinates"]  # [lon, lat] pairs
+    legs = route.get("legs", [])
+    seg_durations: list[float] = []
+    for leg in legs:
+        seg_durations.extend(leg.get("annotation", {}).get("duration", []))
+    if len(seg_durations) != len(coords) - 1:
+        # Fallback: spread total duration proportionally to distance.
+        total = route["duration"]
+        dists = [_haversine_m(coords[i], coords[i + 1])
+                 for i in range(len(coords) - 1)]
+        total_d = sum(dists) or 1.0
+        seg_durations = [total * d / total_d for d in dists]
+
+    interval_m = interval_miles * MILE_M
+    checkpoints = []
+    travelled_m = 0.0
+    travelled_s = 0.0
+    next_mark = 0.0
+    for i in range(len(coords) - 1):
+        seg_m = _haversine_m(coords[i], coords[i + 1])
+        while next_mark <= travelled_m + seg_m:
+            frac = 0.0 if seg_m == 0 else (next_mark - travelled_m) / seg_m
+            lon = coords[i][0] + (coords[i + 1][0] - coords[i][0]) * frac
+            lat = coords[i][1] + (coords[i + 1][1] - coords[i][1]) * frac
+            checkpoints.append({
+                "lat": round(lat, 5), "lon": round(lon, 5),
+                "distance_miles": round(next_mark / MILE_M, 1),
+                "eta_offset_s": travelled_s + seg_durations[i] * frac,
+            })
+            next_mark += interval_m
+        travelled_m += seg_m
+        travelled_s += seg_durations[i]
+
+    # Always include the destination as the final checkpoint.
+    if not checkpoints or checkpoints[-1]["distance_miles"] < route["distance"] / MILE_M - 1:
+        checkpoints.append({
+            "lat": round(coords[-1][1], 5), "lon": round(coords[-1][0], 5),
+            "distance_miles": round(route["distance"] / MILE_M, 1),
+            "eta_offset_s": route["duration"],
+        })
+
+    # Segment weight each checkpoint represents (for miles-by-risk totals).
+    for idx, cp in enumerate(checkpoints):
+        prev_d = checkpoints[idx - 1]["distance_miles"] if idx else cp["distance_miles"]
+        next_d = (checkpoints[idx + 1]["distance_miles"]
+                  if idx + 1 < len(checkpoints) else cp["distance_miles"])
+        cp["segment_miles"] = max((next_d - prev_d) / 2, 0.0) or interval_miles
+    return checkpoints
+
+
