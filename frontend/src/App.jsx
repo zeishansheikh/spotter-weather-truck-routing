@@ -4,7 +4,7 @@ import "leaflet.heat";
 
 const RISK_COLORS = ["#22c55e", "#eab308", "#f97316", "#ef4444", "#7f1d1d"];
 const RISK_NAMES = ["Low", "Moderate", "High", "Severe", "No Travel"];
-const ROUTE_COLORS = ["#2563eb", "#9333ea", "#0891b2"];
+const ROUTE_COLORS = ["#2563eb", "#7c3aed", "#0e7490"];
 
 // Origin/destination pins as pure CSS divIcons. Leaflet's default marker
 // loads marker-icon.png by relative path, which Vite does not bundle, so
@@ -122,7 +122,7 @@ export default function App() {
       route.checkpoints.forEach((cp) => {
         L.circleMarker([cp.lat, cp.lon], {
           radius: isSelected ? 7 : 4,
-          color: "#111827",
+          color: "#ffffff",
           weight: 1,
           fillColor: RISK_COLORS[cp.risk_level],
           fillOpacity: isSelected ? 0.95 : 0.55,
@@ -237,8 +237,21 @@ export default function App() {
     <div className="layout">
       <aside className="panel">
         <header>
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                   stroke="#fff" strokeWidth="2.4" strokeLinecap="round"
+                   strokeLinejoin="round">
+                <circle cx="5" cy="19" r="2.4" fill="#fff" stroke="none" />
+                <path d="M7 17.5C11 13 13 11 19 5" strokeDasharray="3.5 3.5" />
+                <path d="M15.5 4.5H20V9" />
+              </svg>
+            </span>
+            Fleet Routing
+          </div>
           <h1>Weather-Aware Truck Routing</h1>
-          <p>Pick the safest route for your load, weather and travel time.</p>
+          <p>Compare routes by forecast weather risk, load weight and travel
+             time, then take the safest one.</p>
         </header>
 
         <form onSubmit={submit}>
@@ -285,15 +298,31 @@ export default function App() {
                         style={{ background: ROUTE_COLORS[route.id % 3] }} />
                   <strong>Route {route.id + 1}</strong>
                   {route.recommended && <span className="badge">Recommended</span>}
-                  <span className="worst"
-                        style={{ color: RISK_COLORS[route.summary.worst_level] }}>
-                    Worst: {RISK_NAMES[route.summary.worst_level]}
-                  </span>
                 </div>
-                <div className="route-stats">
-                  <span>{route.summary.distance_miles} mi</span>
-                  <span>{route.summary.duration_hours} h drive</span>
-                  <span>Arrives {fmtTime(route.arrival)}</span>
+                <div className="stat-grid">
+                  <div>
+                    <span className="stat-label">Distance</span>
+                    <span className="stat-value">
+                      {route.summary.distance_miles} <small>mi</small>
+                    </span>
+                  </div>
+                  <div>
+                    <span className="stat-label">Drive time</span>
+                    <span className="stat-value">
+                      {route.summary.duration_hours} <small>h</small>
+                    </span>
+                  </div>
+                  <div>
+                    <span className="stat-label">Arrival</span>
+                    <span className="stat-value">{fmtTime(route.arrival)}</span>
+                  </div>
+                  <div>
+                    <span className="stat-label">Worst risk</span>
+                    <span className="stat-value"
+                          style={{ color: RISK_COLORS[route.summary.worst_level] }}>
+                      {RISK_NAMES[route.summary.worst_level]}
+                    </span>
+                  </div>
                 </div>
                 <div className="risk-bar" title="Miles by risk level">
                   {route.summary.miles_by_level.map((miles, level) => (
@@ -307,11 +336,11 @@ export default function App() {
                     )
                   ))}
                 </div>
-                <div className="route-stats small">
-                  <span>Severe {route.summary.severe_miles} mi</span>
-                  <span>No Travel {route.summary.no_travel_miles} mi</span>
-                  <span>High {route.summary.high_miles} mi</span>
-                  <span>Avg risk {route.summary.average_risk}</span>
+                <div className="route-meta">
+                  <span>Severe <b>{route.summary.severe_miles} mi</b></span>
+                  <span>No Travel <b>{route.summary.no_travel_miles} mi</b></span>
+                  <span>High <b>{route.summary.high_miles} mi</b></span>
+                  <span>Avg risk <b>{route.summary.average_risk}</b></span>
                 </div>
               </button>
             ))}
@@ -325,12 +354,23 @@ export default function App() {
 
         <section className="legend">
           <h2>Weather risk</h2>
-          {RISK_NAMES.map((name, level) => (
-            <span key={name}>
-              <i style={{ background: RISK_COLORS[level] }} /> {name}
-            </span>
-          ))}
+          <div className="legend-items">
+            {RISK_NAMES.map((name, level) => (
+              <span key={name}>
+                <i style={{ background: RISK_COLORS[level] }} /> {name}
+              </span>
+            ))}
+          </div>
         </section>
+
+        <footer className="panel-footer">
+          Routing by <a href="https://project-osrm.org" target="_blank"
+                        rel="noreferrer">OSRM</a> · Weather by{" "}
+          <a href="https://open-meteo.com" target="_blank"
+             rel="noreferrer">Open-Meteo</a> · Geocoding by{" "}
+          <a href="https://nominatim.org" target="_blank"
+             rel="noreferrer">Nominatim</a>
+        </footer>
       </aside>
 
       <main className="map-wrap">
@@ -338,8 +378,8 @@ export default function App() {
         {plan && (
           <div className="slider-card">
             <div className="slider-head">
-              <strong>Corridor weather heatmap</strong>
-              <span>+{hour}h · {sliderTime}</span>
+              <strong>Corridor weather</strong>
+              <span className="slider-time">+{hour}h · {sliderTime}</span>
               <label className="toggle">
                 <input type="checkbox" checked={showHeat}
                        onChange={(e) => setShowHeat(e.target.checked)} />
