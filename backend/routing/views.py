@@ -62,3 +62,9 @@ def plan(request):
     return JsonResponse(result)
 
 
+def spa(_request, _path=""):
+    """Serve the built React app for any non-API route."""
+    index = Path(settings.FRONTEND_DIST) / "index.html"
+    if not index.exists():
+        raise Http404("Frontend not built yet. Run the frontend build first.")
+    return FileResponse(index.open("rb"), content_type="text/html")
